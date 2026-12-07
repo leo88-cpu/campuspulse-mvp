@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusPulse – Event & Club Portal</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>CampusPulse</h1>
+      <p>Smart Campus Event & Club Management Portal</p>
+    </header>
+
+    <!-- Admin: Create Event Form -->
+    <div class="form-box">
+      <h3>Post New Event (Club Admin)</h3>
+      <form id="event-form" class="form-grid">
+        <input id="title" type="text" placeholder="Event Title" required />
+        <input id="club" type="text" placeholder="Club Name" required />
+        <input id="date" type="date" required />
+        <input id="seats" type="number" placeholder="Seats" min="1" required />
+        <button type="submit">Add Event</button>
+      </form>
+      <p id="status-msg" style="margin-top: 10px; font-weight: 600;"></p>
+    </div>
+
+    <!-- Student: Event Feed -->
+    <h3 class="section-title">Upcoming Events (Student View)</h3>
+    <div id="event-list"></div>
+  </div>
+
+  <script>
+    const statusMsg = document.getElementById('status-msg');
+
+    async function loadEvents() {
+      try {
+        const res = await fetch('/api/events');
+        const events = await res.json();
+        const list = document.getElementById('event-list');
+        list.innerHTML = '';
+
+        events.forEach(ev => {
+          const spotsLeft = ev.seats - ev.registered;
+          const isFull = spotsLeft <= 0;
+          list.innerHTML += `
+            <div class="card">
+              <div class="card-info">
+                <h4>${ev.title} <span class="badge">${ev.club}</span></h4>
+                <p class="meta">Date: ${ev.date} &bull; Seats Left: <strong>${spotsLeft}</strong> / ${ev.seats}</p>
+              </div>
+              <button type="button" onclick="rsvp(${ev.id})" ${isFull ? 'disabled' : ''}>
+                ${isFull ? 'Event Full' : 'RSVP Now'}
+              </button>
+            </div>
+          `;
+        });
+      } catch (err) {
+        statusMsg.style.color = 'red';
+        statusMsg.textContent = 'Error loading events: ' + err.message;
+      }
+    }
+
+    document.getElementById('event-form').addEventListener('submit', async function (e) {
+      e.preventDefault(); // Prevents page reload
+      statusMsg.style.color = '#2563eb';
+      statusMsg.textContent = 'Adding event...';
+
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        club: document.getElementById('club').value.trim(),
+        date: document.getElementById('date').value,
+        seats: document.getElementById('seats').value
+      };
+
+      try {
+        const res = await fetch('/api/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          statusMsg.style.color = 'green';
+          statusMsg.textContent = 'Event added successfully!';
+          document.getElementById('event-form').reset();
+          loadEvents();
+        } else {
+          statusMsg.style.color = 'red';
+          statusMsg.textContent = 'Failed: ' + (data.error || 'Unknown error');
+        }
+      } catch (err) {
+        statusMsg.style.color = 'red';
+        statusMsg.textContent = 'Network Error: ' + err.message;
+      }
+    });
+
+    async function rsvp(id) {
+      const res = await fetch(`/api/events/${id}/rsvp`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) alert(data.error);
+      loadEvents();
+    }
+
+    loadEvents();
+  </script>
+</body>
+</html>
